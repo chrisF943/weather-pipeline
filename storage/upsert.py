@@ -17,12 +17,11 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 import pandas as pd
-from sqlalchemy import inspect
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from storage.db import session_scope
-from storage.schema import Base, WeatherObservation, WeatherPrediction
+from storage.schema import WeatherObservation, WeatherPrediction
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +54,7 @@ PRED_COLUMNS: list[str] = [
 
 
 def _coerce_timestamp(value) -> datetime:
-    """Return a tz-aware UTC datetime for any timestamp-ish input."""
+    """Coerce any timestamp-ish input to a tz-aware UTC datetime."""
 
     if isinstance(value, datetime):
         if value.tzinfo is None:
@@ -68,8 +67,6 @@ def _coerce_timestamp(value) -> datetime:
 
 
 def _prep_observation_frame(df: pd.DataFrame) -> list[dict]:
-    """Convert a standardized observations DataFrame into a list of dicts."""
-
     if df.empty:
         return []
 
@@ -133,8 +130,6 @@ def _prep_observation_frame(df: pd.DataFrame) -> list[dict]:
 
 
 def _prep_prediction_frame(df: pd.DataFrame) -> list[dict]:
-    """Convert a predictions DataFrame into a list of dicts."""
-
     if df.empty:
         return []
 
@@ -160,7 +155,7 @@ def _execute_upsert(
     index_elements: Iterable[str],
     update_fields: Iterable[str],
 ) -> int:
-    """Run a dialect-aware upsert and return the row count touched."""
+    """Dialect-aware upsert; returns the row count touched."""
 
     if not rows:
         return 0
@@ -236,22 +231,14 @@ def upsert_predictions(df: pd.DataFrame) -> int:
 
 
 def count_observations() -> int:
-    """Return the total number of observation rows (for diagnostics)."""
-
     with session_scope() as session:
         return session.query(WeatherObservation).count()
 
 
 def count_predictions() -> int:
-    """Return the total number of prediction rows (for diagnostics)."""
-
     with session_scope() as session:
         return session.query(WeatherPrediction).count()
 
-
-# Keep `inspect` referenced so static analyzers don't flag it as dead.
-_ = inspect
-_ = Base
 
 __all__ = [
     "upsert_observations",

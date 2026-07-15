@@ -22,7 +22,6 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-# Columns we expect on every input record.
 CANONICAL_COLUMNS: List[str] = [
     "timestamp",
     "city",
@@ -67,7 +66,6 @@ def standardize_record(record: Dict[str, Any]) -> Dict[str, Any]:
     """
 
     out = dict(record)
-    # Timestamp -> datetime[UTC]
     ts = out.get("timestamp")
     if isinstance(ts, datetime):
         out["timestamp"] = _ensure_utc(ts)
@@ -91,8 +89,6 @@ def standardize_record(record: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _ensure_utc(value: datetime) -> datetime:
-    """Return `value` as a timezone-aware UTC `datetime`."""
-
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
@@ -150,10 +146,7 @@ def _interpolate_per_city(df: pd.DataFrame) -> pd.DataFrame:
     pieces: List[pd.DataFrame] = []
     for _, group in df.groupby("city", sort=False):
         g = group.copy()
-        # Interpolate internal gaps linearly, then ffill/bfill any remaining
-        # edge NaNs. This implements the spec's "forward-fill then linear
-        # interpolation" intent: the linear interpolation handles gaps
-        # between known values, and ffill/bfill handles edge cases.
+        # Linear interpolation for internal gaps; ffill/bfill for edge NaNs.
         g[NUMERIC_COLUMNS] = (
             g[NUMERIC_COLUMNS]
             .interpolate(method="linear", limit_direction="both")

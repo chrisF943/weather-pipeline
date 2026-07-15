@@ -1,16 +1,9 @@
-"""Thin REST client for the OpenWeatherMap Current + 3-hour forecast APIs.
+"""OpenWeatherMap client for two endpoints, with tenacity retries on 429/5xx:
+  - /data/2.5/weather   — current observation
+  - /data/2.5/forecast  — 5-day forecast at 3-hour cadence
 
-Uses `requests` (not the `pyowm` SDK) and exposes a single `requests.Session`
-so tests can monkey-patch / replace it. Failures and 429 rate limits are
-handled with retries via `tenacity`.
-
-Two endpoints are consumed:
-  - /data/2.5/weather       — current "now" observation
-  - /data/2.5/forecast      — 5-day forecast at 3-hour cadence
-
-A normalized list of dicts is returned. The 3-hour forecast is intentional;
-the public One Call API 3.0 would be required for true hourly data, but the
-free tier ships with this 3-hour endpoint.
+Free tier gives 3-hour slots, not hourly; One Call API 3.0 would give true hourly.
+The `requests.Session` is injectable so tests can patch HTTP I/O.
 """
 
 from __future__ import annotations
@@ -32,10 +25,9 @@ from config import get_config
 logger = logging.getLogger(__name__)
 
 
-# Base URL for OpenWeatherMap REST API
 _BASE_URL = "https://api.openweathermap.org/data/2.5"
 
-# Columns we guarantee on every record
+# Fields guaranteed on every normalized record
 NORMALIZED_FIELDS = (
     "timestamp",
     "city",
@@ -66,19 +58,11 @@ def _kelvin_to_celsius(value: Optional[float]) -> Optional[float]:
 
 
 def _epoch_to_utc_iso(epoch: int) -> str:
-    """Convert a Unix epoch (seconds) to a UTC ISO 8601 string."""
-
     return datetime.fromtimestamp(int(epoch), tz=timezone.utc).isoformat()
 
 
 class OpenWeatherClient:
-    """Client for OpenWeatherMap Current + 3-hour forecast APIs.
-
-    Attributes:
-        api_key: OpenWeatherMap API key.
-        session: An injectable `requests.Session` (lets tests patch HTTP I/O).
-        timeout: HTTP timeout in seconds.
-    """
+    """Client for OpenWeatherMap current + 3-hour forecast APIs."""
 
     def __init__(
         self,
@@ -106,8 +90,6 @@ class OpenWeatherClient:
         reraise=True,
     )
     def _get(self, path: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Issue a GET against the OpenWeatherMap API with retries."""
-
         url = f"{_BASE_URL}{path}"
         params = {**params, "appid": self.api_key, "units": "metric"}
         logger.debug("GET %s params=%s", url, {k: v for k, v in params.items() if k != "appid"})
@@ -186,8 +168,6 @@ class OpenWeatherClient:
     # ------------------------------------------------------------------
     @staticmethod
     def _description(payload: Dict[str, Any]) -> str:
-        """Extract a human-readable description from a payload's `weather[0]`."""
-
         weather_list = payload.get("weather") or []
         if not weather_list:
             return ""
@@ -196,8 +176,6 @@ class OpenWeatherClient:
     def _normalize_current(
         self, city: str, data: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Normalize a `/weather` response into our standard schema."""
-
         main = data.get("main") or {}
         wind = data.get("wind") or {}
         clouds = data.get("clouds") or {}
@@ -218,8 +196,6 @@ class OpenWeatherClient:
     def _normalize_forecast_entry(
         self, city: str, entry: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Normalize one 3-hour forecast entry into our standard schema."""
-
         main = entry.get("main") or {}
         wind = entry.get("wind") or {}
         clouds = entry.get("clouds") or {}

@@ -76,8 +76,6 @@ def start_scheduler(
 
 
 def main() -> None:
-    """CLI entry point for the scheduler."""
-
     logging.getLogger().setLevel(logging.INFO)
     start_scheduler()
 

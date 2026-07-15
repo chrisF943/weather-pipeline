@@ -1,22 +1,8 @@
-"""Training of GradientBoostingRegressor models for weather forecasting.
+"""Train two GBR models (6h and 24h horizons) on lag/rolling/calendar features.
 
-We train two separate models — one for the 6-hour horizon and one for the
-24-hour horizon — using the lag/rolling/calendar features from
-`modeling.features`. The split is chronological (last 20% = validation),
-never random, to mimic production use.
-
-Why GradientBoostingRegressor (GBR)?
-  * It handles non-linear interactions between lag/rolling features and
-    calendar features without manual feature engineering.
-  * It is robust to feature scale and to mild non-stationarity.
-  * The dataset is small (per-city, hourly), so GBR trains in seconds and
-    avoids the operational overhead of deep learning or ARIMA's strict
-    stationarity / differencing requirements.
-  * scikit-learn's implementation is stable, well-tested, and trivially
-    serializable via joblib.
-
-The trained estimators + a metrics.json are written under
-`MODEL_ARTIFACTS_DIR` with a timestamped version tag.
+Split is chronological (last 20% = validation), never random, to mimic
+production. Estimators + metrics.json are written under `MODEL_ARTIFACTS_DIR`
+with a timestamped version tag. See README for the GBR-over-ARIMA rationale.
 """
 
 from __future__ import annotations
@@ -87,15 +73,11 @@ class ModelArtifacts:
 
 
 def _version_tag(now: Optional[datetime] = None) -> str:
-    """Return a YYYYMMDD_HHMMSS version tag for the current run."""
-
     stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     return stamp.strftime("%Y%m%d_%H%M%S")
 
 
 def _load_observations_from_db() -> pd.DataFrame:
-    """Load all standardized observations from the DB into a DataFrame."""
-
     with session_scope() as session:
         rows = session.query(WeatherObservation).all()
     if not rows:
@@ -128,8 +110,6 @@ def _feature_target_split(
     feature_df: pd.DataFrame,
     target_col: str,
 ) -> Tuple[pd.DataFrame, pd.Series]:
-    """Split a feature frame into X and y, dropping excluded columns."""
-
     drop_cols = [c for c in EXCLUDE_COLUMNS if c in feature_df.columns]
     drop_cols += [
         c for c in feature_df.columns if any(c.startswith(p) for p in EXCLUDE_PREFIXES)
@@ -203,16 +183,12 @@ def _refit_full(feats: pd.DataFrame, horizon: int) -> GradientBoostingRegressor:
 def _chronological_split(
     df: pd.DataFrame, train_fraction: float = TRAIN_FRACTION
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Split a DataFrame sorted by timestamp into (train, val) chronologically."""
-
     df = df.sort_values("timestamp").reset_index(drop=True)
     cut = max(1, int(len(df) * train_fraction))
     return df.iloc[:cut].copy(), df.iloc[cut:].copy()
 
 
 def _ensure_artifact_dir(path: Path) -> Path:
-    """Create the artifact dir if needed and return it."""
-
     path.mkdir(parents=True, exist_ok=True)
     return path
 

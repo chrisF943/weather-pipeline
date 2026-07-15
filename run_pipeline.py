@@ -30,8 +30,6 @@ logger = logging.getLogger(__name__)
 
 
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
-    """Parse CLI arguments."""
-
     parser = argparse.ArgumentParser(description="Run one weather pipeline cycle.")
     parser.add_argument(
         "--skip-train",
@@ -119,8 +117,6 @@ def run_pipeline(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    """CLI entry point."""
-
     args = parse_args(argv)
     try:
         return run_pipeline(

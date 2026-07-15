@@ -63,8 +63,6 @@ def _resolve_url(explicit_url: Optional[str] = None) -> str:
 
 
 def _make_engine(url: str) -> Engine:
-    """Build a SQLAlchemy engine, with SQLite-friendly connect args."""
-
     if url.startswith("sqlite"):
         engine = create_engine(
             url,
@@ -100,8 +98,6 @@ def get_engine(explicit_url: Optional[str] = None) -> Engine:
 
 
 def _get_session_factory() -> sessionmaker[Session]:
-    """Return a process-wide `sessionmaker` bound to the engine."""
-
     global _SessionFactory
     if _SessionFactory is None:
         _SessionFactory = sessionmaker(
@@ -121,7 +117,7 @@ def init_db(explicit_url: Optional[str] = None) -> None:
 
 
 def _password_part(engine: Engine) -> str:
-    """Return the password fragment of an engine URL (used for log redaction)."""
+    """Password fragment of the URL, for log redaction."""
 
     try:
         return f":{engine.url.password}@"

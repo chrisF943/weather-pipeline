@@ -43,8 +43,6 @@ def _build_future_dataframe(
     observations: pd.DataFrame,
     forecast: List[dict],
 ) -> pd.DataFrame:
-    """Combine past observations + 3-hour forecast slots into one DataFrame."""
-
     obs = observations.copy() if not observations.empty else pd.DataFrame()
     fcst = pd.DataFrame(forecast) if forecast else pd.DataFrame()
 
@@ -98,7 +96,7 @@ def _make_hourly_grid(combined: pd.DataFrame, hours: int = FORECAST_HOURS) -> pd
 
 
 def _align_features(features: pd.DataFrame, model) -> pd.DataFrame:
-    """Reindex the feature frame to match what the model expects."""
+    """Reindex the feature frame to the columns the model was trained on."""
 
     if hasattr(model, "feature_names_in_"):
         cols = list(model.feature_names_in_)
