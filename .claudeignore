@@ -1,0 +1,21 @@
+# Build / distribution outputs
+dist/
+build/
+.next/
+out/
+*.log
+logs/
+
+# Dependency caches
+node_modules/
+yarn.lock
+package-lock.json
+.pnpm-store/
+
+# Logs
+npm-debug.log*
+.yarn-debug.log*
+.pnpm-debug.log*
+
+# Runtime files
+.DS_Store
