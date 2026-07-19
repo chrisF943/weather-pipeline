@@ -61,3 +61,9 @@ weather.db-journal
 # Logs
 *.log
 logs/
+
+# GitNexus index (42MB binary graph; regenerated via `gitnexus analyze`)
+.gitnexus/
+
+# Claude Code project scaffolding (gitnexus skills, etc.)
+.claude/

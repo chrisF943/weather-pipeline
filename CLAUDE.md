@@ -1,0 +1,56 @@
+# Weather Pipeline
+
+Python pipeline: pull weather from OpenWeatherMap for N cities, standardize it,
+persist it, train two forecasting models, write next-24h predictions back.
+Small but production-shaped. See `README.md` for the long-form walkthrough.
+
+## Data flow
+
+```
+OpenWeather (current + 5-day/3-hour forecast)
+  → ingestion/openweather_client   requests + tenacity retries, normalize
+  → processing/standardize         Kelvin→C, UTC, dedup, interpolate, anomaly-flag
+  → storage/{db,schema,upsert}     SQLAlchemy 2.x, dialect-aware ON CONFLICT upsert
+  → modeling/features              lag / rolling / calendar features
+  → modeling/train                 2× GradientBoostingRegressor (6h, 24h) → joblib
+  → modeling/predict               next-24h temp → upsert weather_predictions
+```
+
+Entry points: `run_pipeline.py` (one-shot CLI) and `scheduler.py` (APScheduler
+hourly loop; also holds the Azure Function timer-trigger skeleton). Both call the
+same `run_pipeline()`.
+
+## Commands
+
+```bash
+source .venv/bin/activate
+python run_pipeline.py --skip-train      # ingest → store, no training
+python run_pipeline.py --force-train     # full cycle, retrain
+python scheduler.py                      # self-hosted hourly loop
+pytest -q                                # 24 tests, no network/DB needed
+```
+
+## State & constraints
+
+- **Storage: SQLite now (`weather.db`), Azure SQL later.** `AZURE_SQL_CONN_STR`
+  empty → SQLite fallback. When it's set, storage switches to `mssql+pyodbc`
+  with zero code change. Don't migrate to Azure until the pipeline is solid.
+- **Secrets are env-only** — `.env` (gitignored), never committed. Keys:
+  `OPENWEATHER_API_KEY`, `WEATHER_CITIES` (currently Tokyo, London, New York,
+  Sydney, Cairo).
+- **Ingestion fails gracefully** — missing/invalid API key logs an error and the
+  cycle continues on whatever is already in the DB. Keeps dev/CI runnable.
+- **Deps are unpinned (`>=`)** — a fresh install currently pulls bleeding-edge
+  (pandas 3.x, numpy 2.5, scikit-learn 1.9). Pin or upper-bound before the Azure
+  cutover.
+- **Model split is chronological** (last 20% = validation), never shuffled — no
+  temporal leakage. Metrics come from the val model; the serialized artifact is
+  refit on all data.
+- **Tests never touch network or a real DB** — `responses` mocks HTTP,
+  in-memory SQLite for storage. Keep it that way.
+
+## Conventions
+
+- Comments carry non-obvious rationale only; no docstrings that restate the name.
+- New city → append to `WEATHER_CITIES` in `.env`, nothing else.
+- New horizon → one entry in `TARGET_HORIZONS` (`modeling/train.py`).
