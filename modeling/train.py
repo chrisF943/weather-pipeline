@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sqlalchemy import select
 
 from config import get_config
 from modeling.features import build_feature_frame, build_targets
@@ -77,33 +78,29 @@ def _version_tag(now: Optional[datetime] = None) -> str:
     return stamp.strftime("%Y%m%d_%H%M%S")
 
 
+# Every column except `id` / `inserted_at`. Read straight into a frame rather
+# than materializing one ORM object per row — the full-history scan is the
+# hot path here and row-by-row hydration is what runs out of memory first.
+_OBSERVATION_COLUMNS = (
+    WeatherObservation.city,
+    WeatherObservation.timestamp,
+    WeatherObservation.temperature_c,
+    WeatherObservation.feels_like_c,
+    WeatherObservation.humidity_pct,
+    WeatherObservation.pressure_hpa,
+    WeatherObservation.wind_speed_mps,
+    WeatherObservation.wind_direction_deg,
+    WeatherObservation.weather_condition,
+    WeatherObservation.cloudiness_pct,
+    WeatherObservation.visibility_m,
+    WeatherObservation.anomaly_flag,
+    WeatherObservation.anomaly_reason,
+)
+
+
 def _load_observations_from_db() -> pd.DataFrame:
     with session_scope() as session:
-        rows = session.query(WeatherObservation).all()
-    if not rows:
-        return pd.DataFrame()
-
-    df = pd.DataFrame(
-        [
-            {
-                "city": r.city,
-                "timestamp": r.timestamp,
-                "temperature_c": r.temperature_c,
-                "feels_like_c": r.feels_like_c,
-                "humidity_pct": r.humidity_pct,
-                "pressure_hpa": r.pressure_hpa,
-                "wind_speed_mps": r.wind_speed_mps,
-                "wind_direction_deg": r.wind_direction_deg,
-                "weather_condition": r.weather_condition,
-                "cloudiness_pct": r.cloudiness_pct,
-                "visibility_m": r.visibility_m,
-                "anomaly_flag": r.anomaly_flag,
-                "anomaly_reason": r.anomaly_reason,
-            }
-            for r in rows
-        ]
-    )
-    return df
+        return pd.read_sql(select(*_OBSERVATION_COLUMNS), session.connection())
 
 
 def _feature_target_split(

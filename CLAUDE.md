@@ -32,9 +32,11 @@ pytest -q                                # 24 tests, no network/DB needed
 
 ## State & constraints
 
-- **Storage: SQLite now (`weather.db`), Azure SQL later.** `AZURE_SQL_CONN_STR`
-  empty → SQLite fallback. When it's set, storage switches to `mssql+pyodbc`
-  with zero code change. Don't migrate to Azure until the pipeline is solid.
+- **Storage: SQLite now (`weather.db`); Postgres (likely Neon) next.**
+  `AZURE_SQL_CONN_STR` empty → SQLite fallback. Despite the name, the non-SQLite
+  branch in `storage/upsert.py` emits a **PostgreSQL** `ON CONFLICT` — so Postgres
+  works by only changing the connection string. SQL Server does **not**: it has no
+  `ON CONFLICT` and would need a `MERGE` rewrite. Don't assume Azure SQL is drop-in.
 - **Secrets are env-only** — `.env` (gitignored), never committed. Keys:
   `OPENWEATHER_API_KEY`, `WEATHER_CITIES` (currently Tokyo, London, New York,
   Sydney, Cairo).

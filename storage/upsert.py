@@ -171,7 +171,9 @@ def _execute_upsert(
         stmt = stmt.on_conflict_do_update(
             index_elements=index_elements, set_={c: stmt.excluded[c] for c in update_fields}
         )
-    else:  # PostgreSQL / Azure SQL via SQLAlchemy 2.x
+    else:
+        # PostgreSQL only. SQL Server has no ON CONFLICT — an mssql bind would
+        # need a MERGE statement here instead.
         from sqlalchemy.dialects.postgresql import insert as pg_insert  # local import
 
         stmt = pg_insert(table).values(rows)

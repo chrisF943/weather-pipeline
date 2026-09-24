@@ -4,7 +4,7 @@ A small, production-shaped Python pipeline that:
 
 1. Pulls weather data from the **OpenWeatherMap** REST API for one or more cities
 2. Standardizes, cleans, and anomaly-flags the records
-3. Persists them to **Azure SQL** (or a local SQLite fallback for dev/test)
+3. Persists them via SQLAlchemy — **SQLite** today, **PostgreSQL** when it outgrows that
 4. Trains two `GradientBoostingRegressor` forecasting models (6h and 24h horizons)
 5. Regenerates next-24h predictions every run and upserts them back to the DB
 6. Runs either on a schedule (APScheduler) or as a one-shot CLI / Azure Function
@@ -27,7 +27,7 @@ A small, production-shaped Python pipeline that:
                           ▼
                   ┌──────────────────┐
                   │   storage/       │   SQLAlchemy 2.x
-                  │  db / schema /   │   mssql+pyodbc or SQLite
+                  │  db / schema /   │   SQLite or PostgreSQL
                   │   upsert         │   ON CONFLICT DO UPDATE
                   └──────────────────┘
                           │  weather_observations
@@ -95,10 +95,24 @@ cp .env.example .env
 |-------------------------|------------------------|-------------------------------------------------------------------------|
 | `OPENWEATHER_API_KEY`   | (empty)                | OpenWeatherMap API key. Required for live ingestion.                    |
 | `WEATHER_CITIES`        | `London`               | Comma-separated list of cities to ingest.                               |
-| `AZURE_SQL_CONN_STR`    | (empty)                | `mssql+pyodbc://...`. If empty, storage falls back to local SQLite.     |
+| `AZURE_SQL_CONN_STR`    | (empty)                | Any SQLAlchemy URL. If empty, storage falls back to local SQLite. See the storage note below. |
 | `MODEL_ARTIFACTS_DIR`   | `./artifacts`          | Where joblib models + metrics.json are written.                         |
 | `LOG_LEVEL`             | `INFO`                 | `DEBUG` / `INFO` / `WARNING` / `ERROR`.                                 |
 | `FORCE_TRAIN`           | `false`                | Retrain even when a fresh model already exists.                         |
+
+### Storage: what actually works
+
+The env var is named `AZURE_SQL_CONN_STR` for historical reasons, but it is passed
+to SQLAlchemy verbatim — the dialect is whatever the URL says.
+
+* **SQLite** (empty var) — the default. Single-process; fine for dev and a
+  single-node scheduler.
+* **PostgreSQL** — works by changing only the connection string. The non-SQLite
+  branch of `storage/upsert.py` builds a PostgreSQL `INSERT ... ON CONFLICT`.
+  A managed host such as [Neon](https://neon.tech) is the intended next step.
+* **Azure SQL / SQL Server** — *not* drop-in, despite the variable name. T-SQL has
+  no `ON CONFLICT`; the upsert would need rewriting as a `MERGE`. Don't assume it
+  works until that's done.
 
 ## How to run
 
@@ -217,4 +231,8 @@ UNIQUE(`city`, `predicted_for_timestamp`).
   For prediction intervals you would need quantile regression or a
   conformal-prediction wrapper.
 * **SQLite fallback is single-process**. For multi-process schedulers
-  consider using a file URL with WAL mode or pointing at Azure SQL.
+  consider a file URL with WAL mode, or move to PostgreSQL.
+* **Full history is loaded per run**. `_load_observations_from_db()` reads every
+  observation row into one DataFrame for both training and prediction. Fine at
+  the current scale; at ~10M+ rows this wants a time-bounded query, or a
+  columnar dump (Parquet + DuckDB) for the training scan.

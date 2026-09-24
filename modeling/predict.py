@@ -30,7 +30,7 @@ import pandas as pd
 from config import get_config
 from ingestion.openweather_client import OpenWeatherClient
 from modeling.features import build_feature_frame
-from modeling.train import load_latest_model
+from modeling.train import _load_observations_from_db, load_latest_model
 from storage.upsert import upsert_predictions
 
 logger = logging.getLogger(__name__)
@@ -143,32 +143,8 @@ def predict_next_24h(
         except Exception as exc:  # noqa: BLE001
             logger.error("Failed to fetch live data for %s: %s", city, exc)
 
-    # Pull historical observations from the DB to use as additional context.
-    from storage.db import session_scope
-    from storage.schema import WeatherObservation
-
-    with session_scope() as session:
-        history = session.query(WeatherObservation).all()
-    hist_records = [
-        {
-            "timestamp": r.timestamp,
-            "city": r.city,
-            "temperature_c": r.temperature_c,
-            "feels_like_c": r.feels_like_c,
-            "humidity_pct": r.humidity_pct,
-            "pressure_hpa": r.pressure_hpa,
-            "wind_speed_mps": r.wind_speed_mps,
-            "wind_direction_deg": r.wind_direction_deg,
-            "weather_condition": r.weather_condition,
-            "cloudiness_pct": r.cloudiness_pct,
-            "visibility_m": r.visibility_m,
-            "anomaly_flag": r.anomaly_flag,
-            "anomaly_reason": r.anomaly_reason,
-        }
-        for r in history
-    ]
-
-    hist_df = pd.DataFrame(hist_records) if hist_records else pd.DataFrame()
+    # Historical observations give the lag/rolling features something to stand on.
+    hist_df = _load_observations_from_db()
 
     combined = _build_future_dataframe(hist_df, all_records if all_records else [])
     future_hourly = _make_hourly_grid(combined, hours=FORECAST_HOURS)
