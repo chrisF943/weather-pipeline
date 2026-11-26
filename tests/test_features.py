@@ -112,3 +112,31 @@ def test_build_feature_frame_empty_input():
 
     out = build_feature_frame(pd.DataFrame())
     assert out.empty
+
+
+def test_sparse_offgrid_series_yields_trainable_rows():
+    """3-hourly, off-the-hour readings (real OpenWeather shape) still produce lags.
+
+    Regression: gaps on the hourly grid made `*_lag_1` 100% NaN, so training
+    dropped every row. Off-grid timestamps were also silently lost in reindex.
+    """
+
+    base = datetime(2024, 6, 1, 0, 0, tzinfo=timezone.utc)
+    rows = [
+        {
+            "city": "X",
+            "timestamp": base + timedelta(hours=3 * i, minutes=7),  # off the hour
+            "temperature_c": 15.0 + i,
+            "humidity_pct": 60.0,
+            "pressure_hpa": 1010.0,
+        }
+        for i in range(20)
+    ]
+    feats = build_feature_frame(pd.DataFrame(rows))
+
+    # Every reading survives (snapped to the hour, not dropped by reindex).
+    assert feats["temperature_c"].notna().sum() >= len(rows)
+    # Gaps are filled, so hourly lags exist past the warm-up window.
+    after_warmup = feats[feats["timestamp"] >= base + timedelta(hours=24)]
+    assert after_warmup["temperature_c_lag_1"].notna().all()
+    assert after_warmup["temperature_c_lag_24"].notna().all()

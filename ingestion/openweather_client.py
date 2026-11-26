@@ -138,28 +138,27 @@ class OpenWeatherClient:
             records.append(self._normalize_forecast_entry(city, entry))
         return records
 
-    def fetch_all(self, cities: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
-        """Fetch both current + 3-hour forecast for each city.
+    def fetch_observations(
+        self, cities: Optional[Iterable[str]] = None
+    ) -> List[Dict[str, Any]]:
+        """Fetch the current (measured) observation for each city.
 
-        Returns a single combined list of normalized records.
+        Forecast slots are deliberately excluded: this feeds
+        `weather_observations`, which is the model's ground truth. Forecasts
+        are fetched live at prediction time instead.
         """
 
-        cfg = get_config()
-        if cities is None:
-            cities = cfg.weather_cities
+        cities = list(cities) if cities is not None else get_config().weather_cities
 
         all_records: List[Dict[str, Any]] = []
         for city in cities:
             try:
                 all_records.extend(self.fetch_current(city))
-                all_records.extend(self.fetch_forecast(city))
             except Exception as exc:  # noqa: BLE001 — surface per-city but keep going
                 logger.error("Failed to fetch weather for %s: %s", city, exc)
 
         logger.info(
-            "Fetched %d weather records across %d cities.",
-            len(all_records),
-            len(list(cities)) if cities is not None else len(cfg.weather_cities),
+            "Fetched %d observation(s) across %d cities.", len(all_records), len(cities)
         )
         return all_records
 
@@ -214,17 +213,17 @@ class OpenWeatherClient:
         }
 
 
-def fetch_all(cities: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
-    """Convenience function: build a client from env config and fetch all data."""
+def fetch_observations(cities: Optional[Iterable[str]] = None) -> List[Dict[str, Any]]:
+    """Convenience function: build a client from env config and fetch observations."""
 
     cfg = get_config()
     client = OpenWeatherClient(api_key=cfg.openweather_api_key)
-    return client.fetch_all(cities)
+    return client.fetch_observations(cities)
 
 
 __all__ = [
     "OpenWeatherClient",
     "OpenWeatherError",
-    "fetch_all",
+    "fetch_observations",
     "NORMALIZED_FIELDS",
 ]

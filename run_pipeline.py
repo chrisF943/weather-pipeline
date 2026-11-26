@@ -71,7 +71,7 @@ def run_pipeline(
     if not skip_ingest:
         client = OpenWeatherClient(api_key=cfg.openweather_api_key)
         try:
-            records = client.fetch_all()
+            records = client.fetch_observations()
         except Exception as exc:  # noqa: BLE001
             logger.error(
                 "OpenWeather ingestion failed (%s); continuing with whatever "

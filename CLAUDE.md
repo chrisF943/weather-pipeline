@@ -7,7 +7,7 @@ Small but production-shaped. See `README.md` for the long-form walkthrough.
 ## Data flow
 
 ```
-OpenWeather (current + 5-day/3-hour forecast)
+OpenWeather current observation (measured only — see below)
   → ingestion/openweather_client   requests + tenacity retries, normalize
   → processing/standardize         Kelvin→C, UTC, dedup, interpolate, anomaly-flag
   → storage/{db,schema,upsert}     SQLAlchemy 2.x, dialect-aware ON CONFLICT upsert
@@ -27,7 +27,7 @@ source .venv/bin/activate
 python run_pipeline.py --skip-train      # ingest → store, no training
 python run_pipeline.py --force-train     # full cycle, retrain
 python scheduler.py                      # self-hosted hourly loop
-pytest -q                                # 24 tests, no network/DB needed
+pytest -q                                # 25 tests, no network/DB needed
 ```
 
 ## State & constraints
@@ -43,8 +43,16 @@ pytest -q                                # 24 tests, no network/DB needed
 - **Ingestion fails gracefully** — missing/invalid API key logs an error and the
   cycle continues on whatever is already in the DB. Keeps dev/CI runnable.
 - **Deps are unpinned (`>=`)** — a fresh install currently pulls bleeding-edge
-  (pandas 3.x, numpy 2.5, scikit-learn 1.9). Pin or upper-bound before the Azure
-  cutover.
+  (pandas 3.x, numpy 2.5, scikit-learn 1.9). Pin or upper-bound before the Postgres
+  (Neon) cutover.
+- **Only measured observations are stored.** Ingestion calls `/weather` only;
+  the 3-hour `/forecast` is fetched live inside `predict.py` as model *input*,
+  never persisted. Storing forecasts made the model learn to copy OpenWeather's
+  forecast. Consequence: one row per city per run, so training needs roughly
+  3 days of hourly `scheduler.py` runs (24h lags + 24h targets) before it fits.
+- **Features snap to the hour and bridge gaps ≤ `MAX_INTERP_GAP_HOURS` (3).**
+  Without this, off-hour timestamps vanished in the hourly reindex and
+  `*_lag_1` was NaN on every row.
 - **Model split is chronological** (last 20% = validation), never shuffled — no
   temporal leakage. Metrics come from the val model; the serialized artifact is
   refit on all data.

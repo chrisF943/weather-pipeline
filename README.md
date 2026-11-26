@@ -2,7 +2,7 @@
 
 A small, production-shaped Python pipeline that:
 
-1. Pulls weather data from the **OpenWeatherMap** REST API for one or more cities
+1. Pulls current (measured) weather from the **OpenWeatherMap** REST API for one or more cities
 2. Standardizes, cleans, and anomaly-flags the records
 3. Persists them via SQLAlchemy — **SQLite** today, **PostgreSQL** when it outgrows that
 4. Trains two `GradientBoostingRegressor` forecasting models (6h and 24h horizons)
@@ -10,7 +10,7 @@ A small, production-shaped Python pipeline that:
 6. Runs either on a schedule (APScheduler) or as a one-shot CLI / Azure Function
 
 ```
-              OpenWeatherMap (current + 5-day/3-hour forecast)
+              OpenWeatherMap current observations (forecast used only at predict time)
                           │
                           ▼
                   ┌──────────────────┐
@@ -159,7 +159,7 @@ Tests are designed to run without any network or real database:
 * `test_upsert.py` and `test_train.py` use a SQLite in-memory database.
 * `test_standardize.py` and `test_features.py` are pure-Python.
 
-There are 24 tests covering standardization, feature engineering, training,
+There are 25 tests covering standardization, feature engineering, training,
 upsert behavior, and the OpenWeather client.
 
 ## ML model rationale

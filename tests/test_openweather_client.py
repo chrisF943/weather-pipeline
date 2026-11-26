@@ -63,17 +63,15 @@ def test_fetch_forecast_returns_one_record_per_3h_slot(openweather_forecast_payl
 
 
 @responses.activate
-def test_fetch_all_combines_current_and_forecast(
-    openweather_current_payload, openweather_forecast_payload
-):
-    """`fetch_all` returns current + 3h forecast for each requested city."""
+def test_fetch_observations_excludes_forecast(openweather_current_payload):
+    """Only measured observations are ingested — forecasts are not ground truth."""
 
     responses.add(responses.GET, CURRENT_URL, json=openweather_current_payload, status=200)
-    responses.add(responses.GET, FORECAST_URL, json=openweather_forecast_payload, status=200)
 
     client = OpenWeatherClient(api_key="DUMMY")
-    out = client.fetch_all(["London"])
-    assert len(out) == 1 + len(openweather_forecast_payload["list"])
+    out = client.fetch_observations(["London", "Tokyo"])
+    assert len(out) == 2
+    assert all(call.request.url.startswith(CURRENT_URL) for call in responses.calls)
 
 
 @responses.activate

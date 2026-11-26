@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 LAG_HOURS: Tuple[int, ...] = (1, 3, 6, 24)
 ROLLING_WINDOWS: Tuple[int, ...] = (6,)
 BASE_COLUMNS: Tuple[str, ...] = ("temperature_c", "humidity_pct", "pressure_hpa")
+# Longest run of missing hours bridged by interpolation. Covers the free tier's
+# 3-hour cadence and a missed hourly run; longer outages are left as NaN and
+# dropped in training rather than invented.
+MAX_INTERP_GAP_HOURS: int = 3
 
 
 def build_feature_frame(
@@ -51,15 +55,25 @@ def build_feature_frame(
     # against a tz-aware hourly grid (pandas will return all NaN).
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
     df = df.dropna(subset=["timestamp"])
-
-    df = df.sort_values(["city", "timestamp"]).reset_index(drop=True)
+    # Readings arrive at arbitrary minutes (e.g. 22:56:38); snap to the hour or
+    # the reindex below matches none of them and they vanish. Last reading in
+    # an hour wins.
+    df["timestamp"] = df["timestamp"].dt.round("h")
+    df = df.sort_values(["city", "timestamp"]).drop_duplicates(
+        subset=["city", "timestamp"], keep="last"
+    )
+    df = df.reset_index(drop=True)
 
     pieces: List[pd.DataFrame] = []
     for _, group in df.groupby("city", sort=False):
         g = group.sort_values("timestamp").set_index("timestamp")
-        # Make the index regular hourly so rolling windows line up;
-        # we don't impute here — NaNs will be dropped later in training.
+        # Regular hourly grid so lags/rolling windows line up, then bridge short
+        # gaps — otherwise `*_lag_1` is NaN on every row of a 3-hourly series.
         g = g.reindex(_hourly_index(group))
+        numeric = g.select_dtypes("number").columns
+        g[numeric] = g[numeric].interpolate(
+            method="linear", limit=MAX_INTERP_GAP_HOURS, limit_area="inside"
+        )
         for col in base_columns:
             if col not in g.columns:
                 continue
@@ -142,6 +156,7 @@ __all__ = [
     "LAG_HOURS",
     "ROLLING_WINDOWS",
     "BASE_COLUMNS",
+    "MAX_INTERP_GAP_HOURS",
     "build_feature_frame",
     "build_targets",
 ]

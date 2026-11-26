@@ -4,6 +4,6 @@ Provides a thin client for the OpenWeatherMap REST API that returns
 normalized records consumed by the processing layer.
 """
 
-from ingestion.openweather_client import OpenWeatherClient, fetch_all
+from ingestion.openweather_client import OpenWeatherClient, fetch_observations
 
-__all__ = ["OpenWeatherClient", "fetch_all"]
+__all__ = ["OpenWeatherClient", "fetch_observations"]
