@@ -67,3 +67,6 @@ logs/
 
 # Claude Code project scaffolding (gitnexus skills, etc.)
 .claude/
+
+# Impeccable design-tool working files
+.impeccable/
