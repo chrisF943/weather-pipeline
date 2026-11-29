@@ -1,5 +1,6 @@
 # Weather Pipeline
 
+[![Dashboard](https://img.shields.io/website?url=https%3A%2F%2Fisobarlive.netlify.app&label=dashboard&up_message=live&down_message=down&up_color=brightgreen&down_color=red)](https://isobarlive.netlify.app)
 [![Hourly Pipeline](https://github.com/chrisF943/weather-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/chrisF943/weather-pipeline/actions/workflows/pipeline.yml)
 
 **Live dashboard: [isobarlive.netlify.app](https://isobarlive.netlify.app)**
