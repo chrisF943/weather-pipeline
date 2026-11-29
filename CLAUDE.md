@@ -32,8 +32,8 @@ pytest -q                                # 25 tests, no network/DB needed
 
 ## State & constraints
 
-- **Storage: SQLite now (`weather.db`); Postgres (likely Neon) next.**
-  `AZURE_SQL_CONN_STR` empty → SQLite fallback. Despite the name, the non-SQLite
+- **Storage: Neon Postgres** (project `Weather Pipeline`, id `quiet-water-07069432`,
+  pg 18, pooled endpoint). `DATABASE_URL` empty → local SQLite fallback (`weather.db`). The non-SQLite
   branch in `storage/upsert.py` emits a **PostgreSQL** `ON CONFLICT` — so Postgres
   works by only changing the connection string. SQL Server does **not**: it has no
   `ON CONFLICT` and would need a `MERGE` rewrite. Don't assume Azure SQL is drop-in.
@@ -42,9 +42,9 @@ pytest -q                                # 25 tests, no network/DB needed
   Sydney, Cairo).
 - **Ingestion fails gracefully** — missing/invalid API key logs an error and the
   cycle continues on whatever is already in the DB. Keeps dev/CI runnable.
-- **Deps are unpinned (`>=`)** — a fresh install currently pulls bleeding-edge
-  (pandas 3.x, numpy 2.5, scikit-learn 1.9). Pin or upper-bound before the Postgres
-  (Neon) cutover.
+- **Deps are pinned (`==`)** in `requirements.txt` to the versions the tests pass
+  on. Bump deliberately and rerun `pytest`. Postgres driver is `psycopg` (v3), so
+  URLs use the `postgresql+psycopg://` scheme.
 - **Only measured observations are stored.** Ingestion calls `/weather` only;
   the 3-hour `/forecast` is fetched live inside `predict.py` as model *input*,
   never persisted. Storing forecasts made the model learn to copy OpenWeather's

@@ -181,8 +181,10 @@ def _execute_upsert(
             index_elements=index_elements, set_={c: stmt.excluded[c] for c in update_fields}
         )
 
-    result = session.execute(stmt)
-    return result.rowcount or 0
+    session.execute(stmt)
+    # ON CONFLICT DO UPDATE writes every row (insert or update), so the count is
+    # len(rows). Don't trust rowcount: psycopg reports -1 for multi-row inserts.
+    return len(rows)
 
 
 def upsert_observations(df: pd.DataFrame) -> int:

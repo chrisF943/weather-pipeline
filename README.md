@@ -86,7 +86,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# edit .env to set OPENWEATHER_API_KEY and (optionally) AZURE_SQL_CONN_STR
+# edit .env to set OPENWEATHER_API_KEY and (optionally) DATABASE_URL
 ```
 
 ### Environment variables
@@ -95,15 +95,15 @@ cp .env.example .env
 |-------------------------|------------------------|-------------------------------------------------------------------------|
 | `OPENWEATHER_API_KEY`   | (empty)                | OpenWeatherMap API key. Required for live ingestion.                    |
 | `WEATHER_CITIES`        | `London`               | Comma-separated list of cities to ingest.                               |
-| `AZURE_SQL_CONN_STR`    | (empty)                | Any SQLAlchemy URL. If empty, storage falls back to local SQLite. See the storage note below. |
+| `DATABASE_URL`          | (empty)                | Any SQLAlchemy URL. If empty, storage falls back to local SQLite. See the storage note below. |
 | `MODEL_ARTIFACTS_DIR`   | `./artifacts`          | Where joblib models + metrics.json are written.                         |
 | `LOG_LEVEL`             | `INFO`                 | `DEBUG` / `INFO` / `WARNING` / `ERROR`.                                 |
 | `FORCE_TRAIN`           | `false`                | Retrain even when a fresh model already exists.                         |
 
 ### Storage: what actually works
 
-The env var is named `AZURE_SQL_CONN_STR` for historical reasons, but it is passed
-to SQLAlchemy verbatim — the dialect is whatever the URL says.
+`DATABASE_URL` is passed to SQLAlchemy verbatim — the dialect is whatever the
+URL says.
 
 * **SQLite** (empty var) — the default. Single-process; fine for dev and a
   single-node scheduler.

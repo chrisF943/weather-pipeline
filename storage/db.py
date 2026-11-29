@@ -1,8 +1,8 @@
 """SQLAlchemy engine + session helpers.
 
 The engine target is chosen at runtime:
-  * If `AZURE_SQL_CONN_STR` is set in the environment, a `mssql+pyodbc` engine
-    is built from that connection string.
+  * If `DATABASE_URL` is set in the environment, an engine is built from it
+    (PostgreSQL, e.g. Neon, in production).
   * Otherwise, a local SQLite file engine is built (the URL is logged so
     operators are never surprised).
 
@@ -41,7 +41,7 @@ def _resolve_url(explicit_url: Optional[str] = None) -> str:
     """Pick a SQLAlchemy URL using the following precedence:
 
     1. The `explicit_url` argument (used by tests to inject in-memory SQLite).
-    2. `AZURE_SQL_CONN_STR` from the environment (Azure SQL).
+    2. `DATABASE_URL` from the environment.
     3. A local SQLite fallback.
     """
 
@@ -49,14 +49,14 @@ def _resolve_url(explicit_url: Optional[str] = None) -> str:
         return explicit_url
 
     cfg = get_config()
-    if cfg.has_azure_sql:
-        url = cfg.azure_sql_conn_str
-        logger.info("Using Azure SQL storage (driver: %s).", url.split(":", 1)[0])
+    if cfg.has_database_url:
+        url = cfg.database_url
+        logger.info("Using database storage (driver: %s).", url.split(":", 1)[0])
         return url
 
     logger.warning(
-        "AZURE_SQL_CONN_STR is empty — falling back to local SQLite at %s. "
-        "Set AZURE_SQL_CONN_STR in your .env to use Azure SQL.",
+        "DATABASE_URL is empty — falling back to local SQLite at %s. "
+        "Set DATABASE_URL in your .env to use PostgreSQL.",
         DEFAULT_SQLITE_URL,
     )
     return DEFAULT_SQLITE_URL

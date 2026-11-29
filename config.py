@@ -36,7 +36,7 @@ def _parse_cities(raw: Optional[str]) -> List[str]:
 
 @dataclass(frozen=True)
 class AppConfig:
-    """Typed config from env vars. Empty `azure_sql_conn_str` -> SQLite fallback."""
+    """Typed config from env vars. Empty `database_url` -> SQLite fallback."""
 
     openweather_api_key: str = field(
         default_factory=lambda: os.getenv("OPENWEATHER_API_KEY", "")
@@ -44,8 +44,8 @@ class AppConfig:
     weather_cities: List[str] = field(
         default_factory=lambda: _parse_cities(os.getenv("WEATHER_CITIES"))
     )
-    azure_sql_conn_str: str = field(
-        default_factory=lambda: os.getenv("AZURE_SQL_CONN_STR", "")
+    database_url: str = field(
+        default_factory=lambda: os.getenv("DATABASE_URL", "")
     )
     model_artifacts_dir: str = field(
         default_factory=lambda: os.getenv("MODEL_ARTIFACTS_DIR", "./artifacts")
@@ -59,8 +59,8 @@ class AppConfig:
     )
 
     @property
-    def has_azure_sql(self) -> bool:
-        return bool(self.azure_sql_conn_str)
+    def has_database_url(self) -> bool:
+        return bool(self.database_url)
 
     @property
     def sqlite_fallback_url(self) -> str:
