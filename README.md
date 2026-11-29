@@ -1,13 +1,32 @@
 # Weather Pipeline
 
-A small, production-shaped Python pipeline that:
+[![Hourly Pipeline](https://github.com/chrisF943/weather-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/chrisF943/weather-pipeline/actions/workflows/pipeline.yml)
 
-1. Pulls current (measured) weather from the **OpenWeatherMap** REST API for one or more cities
+**Live dashboard: [isobarlive.netlify.app](https://isobarlive.netlify.app)**
+
+A small, production-shaped Python pipeline that runs unattended every hour:
+
+1. Pulls current (measured) weather from the **OpenWeatherMap** REST API for five cities
 2. Standardizes, cleans, and anomaly-flags the records
-3. Persists them via SQLAlchemy — **SQLite** today, **PostgreSQL** when it outgrows that
+3. Upserts them into **Neon Postgres** (local SQLite fallback for dev and tests)
 4. Trains two `GradientBoostingRegressor` forecasting models (6h and 24h horizons)
 5. Regenerates next-24h predictions every run and upserts them back to the DB
-6. Runs either on a schedule (APScheduler) or as a one-shot CLI / Azure Function
+6. Runs hourly on **GitHub Actions**; a **Netlify** dashboard reads the results live
+
+## Deployment
+
+```
+GitHub Actions (cron, hourly)  ──►  run_pipeline.py  ──►  Neon Postgres
+                                                              │
+                         isobarlive.netlify.app  ◄──  Netlify Function (read-only role)
+```
+
+* **Pipeline:** `.github/workflows/pipeline.yml` runs `python run_pipeline.py` at the top of
+  every hour (UTC), plus on-demand via *Run workflow*. Secrets: `OPENWEATHER_API_KEY`,
+  `DATABASE_URL`. A run fails (red) if ingestion fetches no records.
+* **Dashboard:** `dashboard/` is a React + Vite + TypeScript app on Netlify. Its single
+  function, `/api/data`, queries Neon as the `dashboard_reader` role, which can only read.
+  The database URL lives in Netlify's environment, never in the browser.
 
 ```
               OpenWeatherMap current observations (forecast used only at predict time)
@@ -53,8 +72,11 @@ weather-pipeline/
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
+├── netlify.toml             # Netlify build config (base: dashboard/)
+├── .github/workflows/
+│   └── pipeline.yml         # hourly GitHub Actions run
 ├── config.py                # Loads .env, exposes typed AppConfig
-├── scheduler.py             # APScheduler hourly loop (or Azure Function snippet)
+├── scheduler.py             # APScheduler hourly loop for running locally
 ├── run_pipeline.py          # CLI: runs one full cycle and exits
 ├── ingestion/
 │   └── openweather_client.py
@@ -68,12 +90,16 @@ weather-pipeline/
 │   ├── features.py          # lag/rolling/calendar features + targets
 │   ├── train.py             # GBR training + serialization
 │   └── predict.py           # next-24h prediction
+├── dashboard/               # Netlify dashboard (React + Vite + TS)
+│   ├── netlify/functions/data.mts   # /api/data, read-only Neon query
+│   └── src/                 # App, charts, data shaping
 └── tests/
     ├── conftest.py
     ├── test_standardize.py
     ├── test_features.py
     ├── test_train.py
     ├── test_upsert.py
+    ├── test_run_pipeline.py
     └── test_openweather_client.py
 ```
 
@@ -117,25 +143,22 @@ URL says.
 ## How to run
 
 ```bash
-# One full cycle, default cities (London), skip training:
+# One full cycle, skip training:
 python run_pipeline.py --skip-train
 
 # One full cycle, retrain models, then predict:
 python run_pipeline.py --force-train
 
-# Hourly scheduler (BlockingScheduler — single node):
+# Hourly scheduler on your own machine (production uses GitHub Actions):
 python scheduler.py
+
+# Dashboard locally (reads DATABASE_URL from dashboard/.env):
+cd dashboard && npm install && npm run dev
 ```
 
 If `OPENWEATHER_API_KEY` is missing or invalid, the ingestion step fails
 **gracefully** and the rest of the cycle continues (using whatever data
 is already in the DB). This keeps dev/test/CI runs viable without a key.
-
-### Azure Function timer trigger
-
-`scheduler.py` includes a 15-line `function_app.py` skeleton showing how
-the same `run_pipeline()` function is callable as an Azure Function
-timer trigger — paste it into a Function project and you're done.
 
 ## How to add a new city
 
