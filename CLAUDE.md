@@ -17,8 +17,13 @@ OpenWeather current observation (measured only — see below)
 ```
 
 Entry points: `run_pipeline.py` (one-shot CLI) and `scheduler.py` (APScheduler
-hourly loop; also holds the Azure Function timer-trigger skeleton). Both call the
-same `run_pipeline()`.
+hourly loop for local use). Both call the same `run_pipeline()`.
+
+**Production runs on GitHub Actions** (`.github/workflows/pipeline.yml`): hourly
+cron (UTC) plus manual `workflow_dispatch`, against Neon. Repo secrets:
+`OPENWEATHER_API_KEY`, `DATABASE_URL`. `run_pipeline()` exits 1 when ingestion
+fetched nothing, so a bad key or API outage shows as a failed run. Runners are
+ephemeral, so `artifacts/` doesn't persist and every run retrains (seconds).
 
 ## Commands
 
@@ -27,7 +32,7 @@ source .venv/bin/activate
 python run_pipeline.py --skip-train      # ingest → store, no training
 python run_pipeline.py --force-train     # full cycle, retrain
 python scheduler.py                      # self-hosted hourly loop
-pytest -q                                # 25 tests, no network/DB needed
+pytest -q                                # 28 tests, no network/DB needed
 ```
 
 ## State & constraints

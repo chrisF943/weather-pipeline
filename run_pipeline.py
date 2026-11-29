@@ -60,7 +60,12 @@ def run_pipeline(
     skip_predict: bool = False,
     skip_ingest: bool = False,
 ) -> int:
-    """Execute one full cycle. Returns 0 on success, 1 on hard failure."""
+    """Execute one full cycle.
+
+    Returns 1 when ingestion was attempted but fetched nothing (bad key, API
+    down), so a scheduler marks the run failed instead of silently green.
+    Training/prediction still run on existing data either way.
+    """
 
     cfg = get_config()
     logger.info("=" * 60)
@@ -112,6 +117,9 @@ def run_pipeline(
         except Exception as exc:  # noqa: BLE001
             logger.error("Prediction failed: %s", exc)
 
+    if not skip_ingest and not records:
+        logger.error("Pipeline run finished, but ingestion fetched no records.")
+        return 1
     logger.info("Pipeline run finished.")
     return 0
 

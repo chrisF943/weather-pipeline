@@ -159,7 +159,7 @@ Tests are designed to run without any network or real database:
 * `test_upsert.py` and `test_train.py` use a SQLite in-memory database.
 * `test_standardize.py` and `test_features.py` are pure-Python.
 
-There are 25 tests covering standardization, feature engineering, training,
+There are 28 tests covering standardization, feature engineering, training,
 upsert behavior, and the OpenWeather client.
 
 ## ML model rationale
