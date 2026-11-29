@@ -19,8 +19,12 @@ OpenWeather current observation (measured only — see below)
 Entry points: `run_pipeline.py` (one-shot CLI) and `scheduler.py` (APScheduler
 hourly loop for local use). Both call the same `run_pipeline()`.
 
-**Production runs on GitHub Actions** (`.github/workflows/pipeline.yml`): hourly
-cron (UTC) plus manual `workflow_dispatch`, against Neon. Repo secrets:
+**Production runs on GitHub Actions** (`.github/workflows/pipeline.yml`), against
+Neon. GitHub's own `schedule` dropped most hourly runs, so the hourly trigger is a
+Netlify scheduled function (`dashboard/netlify/functions/trigger-pipeline.mts`,
+`@hourly`) calling `workflow_dispatch`, using Netlify secret `GITHUB_TOKEN`
+(fine-grained, this repo only, Actions read/write). The workflow's own cron
+(`17 * * * *`) is a backup; a double run in one hour is harmless (idempotent upsert). Repo secrets:
 `OPENWEATHER_API_KEY`, `DATABASE_URL`. `run_pipeline()` exits 1 when ingestion
 fetched nothing, so a bad key or API outage shows as a failed run. Runners are
 ephemeral, so `artifacts/` doesn't persist and every run retrains (seconds).

@@ -2,7 +2,9 @@ name: Hourly Pipeline
 
 on:
   schedule:
-    - cron: '0 * * * *'   # hourly, UTC
+    # Backup only: Netlify's trigger-pipeline function dispatches this hourly.
+    # GitHub drops many scheduled runs, worst at the top of the hour.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 jobs:
