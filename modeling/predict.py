@@ -55,8 +55,13 @@ def _build_future_dataframe(
     if combined.empty:
         return combined
 
-    combined = combined.sort_values(["city", "timestamp"]).reset_index(drop=True)
-    return combined
+    # The run upserts the current observation before predicting, so the live
+    # fetch_current() row is also in `observations` at the same timestamp.
+    # Duplicate labels make the per-city reindex in _make_hourly_grid raise.
+    combined = combined.sort_values(["city", "timestamp"]).drop_duplicates(
+        subset=["city", "timestamp"], keep="last"
+    )
+    return combined.reset_index(drop=True)
 
 
 def _make_hourly_grid(combined: pd.DataFrame, hours: int = FORECAST_HOURS) -> pd.DataFrame:
