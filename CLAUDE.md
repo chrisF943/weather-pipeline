@@ -36,7 +36,7 @@ source .venv/bin/activate
 python run_pipeline.py --skip-train      # ingest → store, no training
 python run_pipeline.py --force-train     # full cycle, retrain
 python scheduler.py                      # self-hosted hourly loop
-pytest -q                                # 28 tests, no network/DB needed
+pytest -q                                # 30 tests, no network/DB needed
 ```
 
 ## State & constraints
