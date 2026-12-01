@@ -64,23 +64,30 @@ def _build_future_dataframe(
     return combined.reset_index(drop=True)
 
 
-def _make_hourly_grid(combined: pd.DataFrame, hours: int = FORECAST_HOURS) -> pd.DataFrame:
+def _make_hourly_grid(
+    combined: pd.DataFrame,
+    hours: int = FORECAST_HOURS,
+    start: Optional[pd.Timestamp] = None,
+) -> pd.DataFrame:
     """Reindex each city's series onto a regular 1-hour grid and interpolate.
 
-    The grid covers the next `hours` hours starting from the latest
-    observation/forecast timestamp per city, rounded up to the next hour.
+    The grid covers `hours` hours from `start` (default: the next whole hour).
     """
 
     if combined.empty:
         return combined
 
+    # Anchored to wall-clock time, not the series' latest timestamp: `combined`
+    # includes /forecast slots ~5 days out, so anchoring there put the grid
+    # beyond every feature row and nothing matched.
+    if start is None:
+        start = pd.Timestamp.now(tz="UTC").floor("h") + pd.Timedelta(hours=1)
+    end = start + pd.Timedelta(hours=hours - 1)
+    grid = pd.date_range(start=start, end=end, freq="h", tz="UTC")
+
     pieces: List[pd.DataFrame] = []
     for city, group in combined.groupby("city", sort=False):
         g = group.sort_values("timestamp").set_index("timestamp")
-        latest = g.index.max()
-        start = (latest + pd.Timedelta(hours=1)).floor("h")
-        end = start + pd.Timedelta(hours=hours - 1)
-        grid = pd.date_range(start=start, end=end, freq="h", tz="UTC")
         reindexed = g.reindex(g.index.union(grid))
         # forward fill then interpolate (linear) for numeric cols
         numeric_cols = [
@@ -184,9 +191,16 @@ def predict_next_24h(
     # calculations on the boundary are well defined.
     feat_subset = feats[feats["timestamp"].isin(future_hourly["timestamp"])].copy()
     if feat_subset.empty:
-        # The future timestamps may not align with the regular hourly index
-        # in `feats`; merge on the closest available.
-        feat_subset = feats.copy()
+        logger.warning("No feature rows fall on the next-%dh grid; nothing to predict.", FORECAST_HOURS)
+        return pd.DataFrame(
+            columns=[
+                "city",
+                "predicted_for_timestamp",
+                "predicted_temperature",
+                "model_version",
+                "generated_at",
+            ]
+        )
     feat_subset = feat_subset.sort_values(["city", "timestamp"]).reset_index(drop=True)
 
     # Align the feature columns to what the model was trained on
