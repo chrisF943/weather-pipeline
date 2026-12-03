@@ -1,7 +1,7 @@
 # Weather Pipeline
 
 Python pipeline: pull weather from OpenWeatherMap for N cities, standardize it,
-persist it, train two forecasting models, write next-24h predictions back.
+persist it, train two forecasting models, write 6h and 24h forecasts back.
 Small but production-shaped. See `README.md` for the long-form walkthrough.
 
 ## Data flow
@@ -13,7 +13,7 @@ OpenWeather current observation (measured only — see below)
   → storage/{db,schema,upsert}     SQLAlchemy 2.x, dialect-aware ON CONFLICT upsert
   → modeling/features              lag / rolling / calendar features
   → modeling/train                 2× GradientBoostingRegressor (6h, 24h) → joblib
-  → modeling/predict               next-24h temp → upsert weather_predictions
+  → modeling/predict               6h + 24h forecasts from the latest measured hour
 ```
 
 Entry points: `run_pipeline.py` (one-shot CLI) and `scheduler.py` (APScheduler
@@ -36,7 +36,7 @@ source .venv/bin/activate
 python run_pipeline.py --skip-train      # ingest → store, no training
 python run_pipeline.py --force-train     # full cycle, retrain
 python scheduler.py                      # self-hosted hourly loop
-pytest -q                                # 30 tests, no network/DB needed
+pytest -q                                # 32 tests, no network/DB needed
 ```
 
 ## State & constraints
@@ -54,10 +54,19 @@ pytest -q                                # 30 tests, no network/DB needed
 - **Deps are pinned (`==`)** in `requirements.txt` to the versions the tests pass
   on. Bump deliberately and rerun `pytest`. Postgres driver is `psycopg` (v3), so
   URLs use the `postgresql+psycopg://` scheme.
-- **Only measured observations are stored.** Ingestion calls `/weather` only;
-  the 3-hour `/forecast` is fetched live inside `predict.py` as model *input*,
-  never persisted. Storing forecasts made the model learn to copy OpenWeather's
-  forecast. Consequence: one row per city per run, so training needs roughly
+- **Only measured observations are stored or used.** Ingestion calls `/weather`
+  only, and `make_forecasts` predicts from the latest measured hour in the DB.
+  OpenWeather's `/forecast` is not used at all: feeding it in (as storage, then
+  as prediction input) made the model echo OpenWeather instead of forecasting.
+- **Forecasts are horizon-correct.** A model trained on "row at t → temp at
+  t+h" is applied to the latest observed hour and stamped at +h. Each run writes
+  one 6h and one 24h forecast per city; `weather_predictions` is keyed
+  `(city, predicted_for_timestamp, lead_hours)` so neither overwrites the other.
+  Rows with `lead_hours IS NULL` predate this fix (mislabelled horizons): kept,
+  but hidden by the dashboard.
+- **Judge the model against "no change"** (temperature at forecast time), shown
+  on the dashboard. As of 2026-12-03 the 24h model beats it; the 6h model does
+  not yet (≈4 days of data). Consequence: one row per city per run, so training needs roughly
   3 days of hourly `scheduler.py` runs (24h lags + 24h targets) before it fits.
 - **Features snap to the hour and bridge gaps ≤ `MAX_INTERP_GAP_HOURS` (3).**
   Without this, off-hour timestamps vanished in the hourly reindex and

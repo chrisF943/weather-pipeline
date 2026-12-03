@@ -132,9 +132,13 @@ html { scrollbar-color: var(--border-strong) transparent; }
 .cov-legend .cell { width: 10px; height: 10px; }
 
 /* Accuracy */
-.acc-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
-.acc-list li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
-.acc-list .num { margin-left: auto; font-weight: 550; }
+.acc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.acc-table th, .acc-table td { text-align: right; padding: 8px 0; border-top: 1px solid var(--border); font-weight: 550; }
+.acc-table thead th { border-top: 0; padding-top: 0; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.acc-table th:first-child { text-align: left; }
+.acc-table td.good { color: var(--ok); }
+.acc-table td.warn { color: var(--late); }
+.line-key { display: inline-block; width: 18px; height: 0; }
 
 /* Empty, error, steps */
 .empty {

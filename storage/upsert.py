@@ -48,6 +48,7 @@ PRED_COLUMNS: list[str] = [
     "city",
     "predicted_for_timestamp",
     "predicted_temperature",
+    "lead_hours",
     "model_version",
     "generated_at",
 ]
@@ -141,6 +142,7 @@ def _prep_prediction_frame(df: pd.DataFrame) -> list[dict]:
                 row.get("predicted_for_timestamp")
             ),
             "predicted_temperature": float(row["predicted_temperature"]),
+            "lead_hours": int(row["lead_hours"]),
             "model_version": str(row.get("model_version", "unknown")),
             "generated_at": _coerce_timestamp(row.get("generated_at")),
         }
@@ -221,13 +223,14 @@ def upsert_predictions(df: pd.DataFrame) -> int:
     if not rows:
         return 0
 
-    update_fields = [c for c in PRED_COLUMNS if c not in {"city", "predicted_for_timestamp"}]
+    key = ["city", "predicted_for_timestamp", "lead_hours"]
+    update_fields = [c for c in PRED_COLUMNS if c not in key]
     with session_scope() as session:
         n = _execute_upsert(
             session,
             WeatherPrediction.__table__,
             rows,
-            index_elements=["city", "predicted_for_timestamp"],
+            index_elements=key,
             update_fields=update_fields,
         )
     logger.info("Upserted %d prediction row(s).", n)

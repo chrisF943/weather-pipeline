@@ -5,6 +5,7 @@ import {
   Cell,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -17,7 +18,7 @@ const GRID = <CartesianGrid stroke="#eef2f6" vertical={false} />;
 
 const fmtHour = (t: number, spanHours: number) =>
   new Date(t).toLocaleString(undefined, spanHours > 30
-    ? { month: "short", day: "numeric" }
+    ? { month: "short", day: "numeric", hour: "numeric" }
     : { hour: "numeric" });
 
 const fmtFull = (t: number) =>
@@ -59,7 +60,7 @@ export function CityLines({ rows, unit, axisUnit = unit, height = 280, spanHours
       <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
         {GRID}
         <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]}
-          tickFormatter={(t) => fmtHour(t, spanHours)} minTickGap={40} {...AXIS} />
+          tickFormatter={(t) => fmtHour(t, spanHours)} minTickGap={spanHours > 30 ? 72 : 40} {...AXIS} />
         <YAxis {...AXIS} width={48} domain={domain ?? ["auto", "auto"]}
           tickFormatter={(v) => `${Math.round(v)}${axisUnit}`} />
         <Tooltip content={<TooltipBox unit={unit} />} cursor={{ stroke: "#cbd5e1" }} />
@@ -72,21 +73,26 @@ export function CityLines({ rows, unit, axisUnit = unit, height = 280, spanHours
   );
 }
 
-export function ForecastChart({ rows, color }: {
-  rows: { t: number; actual?: number; forecast?: number }[];
-  color: string;
-}) {
+export type ForecastRow = { t: number; actual?: number; f6?: number; f24?: number };
+
+export function ForecastChart({ rows, color, now }: { rows: ForecastRow[]; color: string; now: number }) {
   return (
     <ResponsiveContainer width="100%" height={260}>
       <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
         {GRID}
         <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]}
-          tickFormatter={(t) => fmtHour(t, 48)} minTickGap={40} {...AXIS} />
+          tickFormatter={(t) => fmtHour(t, 48)} minTickGap={72} {...AXIS} />
         <YAxis {...AXIS} width={48} tickFormatter={(v) => `${Math.round(v)}°`} domain={["auto", "auto"]} />
         <Tooltip content={<TooltipBox unit="°C" />} cursor={{ stroke: "#cbd5e1" }} />
-        <Line dataKey="actual" name="Actual" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
-        <Line dataKey="forecast" name="Forecast" stroke={color} strokeWidth={2} strokeDasharray="5 4"
-          strokeOpacity={0.7} dot={false} isAnimationActive={false} />
+        <ReferenceLine x={now} stroke="#94a3b8" strokeDasharray="2 3"
+          label={{ value: "now", position: "insideTopRight", fontSize: 11, fill: "#64748b" }} />
+        <Line dataKey="actual" name="Measured" stroke={color} strokeWidth={2.5} dot={false} isAnimationActive={false} />
+        {/* Dots: a forecast is one point per run, so the newest (future) ones
+            are isolated points that a line alone would never draw. */}
+        <Line dataKey="f6" name="6h forecast" stroke="#0f172a" strokeWidth={1.5} strokeDasharray="5 4"
+          dot={{ r: 3, fill: "#0f172a", strokeWidth: 0 }} connectNulls isAnimationActive={false} />
+        <Line dataKey="f24" name="24h forecast" stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="1 3"
+          strokeLinecap="round" dot={{ r: 3, fill: "#94a3b8", strokeWidth: 0 }} connectNulls isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
   );

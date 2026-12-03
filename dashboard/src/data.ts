@@ -14,6 +14,7 @@ export type Prediction = {
   city: string;
   predicted_for_timestamp: string;
   predicted_temperature: number;
+  lead_hours: number;
   model_version: string;
   generated_at: string;
 };
@@ -113,9 +114,15 @@ export function coverage(obs: Observation[], firstObs: string | null, windowHour
   return { hours, cells, expected, covered };
 }
 
-export type ErrorPoint = { city: string; t: number; actual: number; predicted: number; error: number };
+export const LEADS = [6, 24] as const;
 
-/** Pair each stored prediction with the observation for the same city and hour. */
+/** A scored forecast, plus the "no change" baseline for the same target:
+ * the temperature measured when the forecast was made. */
+export type ErrorPoint = { city: string; t: number; lead: number; error: number; baselineError: number };
+
+/** Pair each forecast with the measured temperature at its target hour. Only
+ * forecasts whose baseline reading also exists are kept, so model and baseline
+ * are always scored on exactly the same hours. */
 export function predictionErrors(obs: Observation[], preds: Prediction[]): ErrorPoint[] {
   const actual = new Map<string, number>();
   for (const o of obs) actual.set(`${o.city}|${hourOf(o.timestamp)}`, o.temperature_c);
@@ -123,14 +130,21 @@ export function predictionErrors(obs: Observation[], preds: Prediction[]): Error
   for (const p of preds) {
     const t = hourOf(p.predicted_for_timestamp);
     const a = actual.get(`${p.city}|${t}`);
-    if (a === undefined) continue;
-    out.push({ city: p.city, t, actual: a, predicted: p.predicted_temperature, error: p.predicted_temperature - a });
+    const then = actual.get(`${p.city}|${t - p.lead_hours * HOUR}`);
+    if (a === undefined || then === undefined) continue;
+    out.push({ city: p.city, t, lead: p.lead_hours, error: p.predicted_temperature - a, baselineError: then - a });
   }
   return out;
 }
 
-export const mae = (points: ErrorPoint[]) =>
-  points.length ? points.reduce((s, p) => s + Math.abs(p.error), 0) / points.length : null;
+export function accuracyByLead(points: ErrorPoint[]) {
+  return LEADS.map((lead) => {
+    const ps = points.filter((p) => p.lead === lead);
+    const avg = (f: (p: ErrorPoint) => number) =>
+      ps.length ? ps.reduce((s, p) => s + Math.abs(f(p)), 0) / ps.length : null;
+    return { lead, n: ps.length, model: avg((p) => p.error), baseline: avg((p) => p.baselineError) };
+  });
+}
 
 export function timeAgo(ms: number): string {
   const min = Math.round((Date.now() - ms) / 60_000);

@@ -16,10 +16,12 @@ export default async () => {
           FROM weather_observations
           WHERE timestamp > now() - ${WINDOW}::interval
           ORDER BY timestamp`,
+      // lead_hours IS NULL marks rows from before forecasts were horizon-correct.
       sql`SELECT city, predicted_for_timestamp, predicted_temperature,
-                 model_version, generated_at
+                 lead_hours, model_version, generated_at
           FROM weather_predictions
-          WHERE predicted_for_timestamp > now() - ${WINDOW}::interval
+          WHERE lead_hours IS NOT NULL
+            AND predicted_for_timestamp > now() - ${WINDOW}::interval
           ORDER BY predicted_for_timestamp`,
       sql`SELECT min(timestamp) AS first_observation FROM weather_observations`,
     ]);

@@ -16,7 +16,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-LAG_HOURS: Tuple[int, ...] = (1, 3, 6, 24)
+# 18h is the same clock hour yesterday as a 6h-ahead target, the strongest
+# diurnal hint for that horizon (24h plays that role for the 24h model).
+LAG_HOURS: Tuple[int, ...] = (1, 3, 6, 18, 24)
 ROLLING_WINDOWS: Tuple[int, ...] = (6,)
 BASE_COLUMNS: Tuple[str, ...] = ("temperature_c", "humidity_pct", "pressure_hpa")
 # Longest run of missing hours bridged by interpolation. Covers the free tier's

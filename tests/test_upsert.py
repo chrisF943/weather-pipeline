@@ -68,6 +68,7 @@ def test_upsert_predictions_inserts_then_updates(initialized_db):
                 "city": "London",
                 "predicted_for_timestamp": base,
                 "predicted_temperature": 10.0,
+                "lead_hours": 24,
                 "model_version": "v1",
                 "generated_at": base,
             },
@@ -75,6 +76,7 @@ def test_upsert_predictions_inserts_then_updates(initialized_db):
                 "city": "London",
                 "predicted_for_timestamp": base + pd.Timedelta(hours=1),
                 "predicted_temperature": 11.0,
+                "lead_hours": 24,
                 "model_version": "v1",
                 "generated_at": base,
             },
@@ -97,6 +99,27 @@ def test_upsert_predictions_inserts_then_updates(initialized_db):
             .first()
         )
         assert first.predicted_temperature == pytest.approx(99.0)
+
+
+def test_upsert_predictions_keeps_each_lead_time(initialized_db):
+    """A 6h and a 24h forecast for the same hour are separate rows."""
+
+    target = datetime(2024, 6, 2, 12, 0, tzinfo=timezone.utc)
+    df = pd.DataFrame(
+        [
+            {
+                "city": "London",
+                "predicted_for_timestamp": target,
+                "predicted_temperature": t,
+                "lead_hours": lead,
+                "model_version": "v1",
+                "generated_at": target - pd.Timedelta(hours=lead),
+            }
+            for lead, t in ((6, 12.0), (24, 14.0))
+        ]
+    )
+    assert upsert_predictions(df) == 2
+    assert count_predictions() == 2
 
 
 def test_upsert_predictions_empty(initialized_db):

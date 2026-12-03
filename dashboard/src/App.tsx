@@ -8,14 +8,14 @@ import {
   fetchPayload,
   hourOf,
   latestByCity,
-  mae,
+  accuracyByLead,
   pivot,
   predictionErrors,
   rangeByCity,
   timeAgo,
   type Payload,
 } from "./data";
-import { CityLines, CompareBars, ForecastChart } from "./charts";
+import { CityLines, CompareBars, ForecastChart, type ForecastRow } from "./charts";
 
 const REPO = "https://github.com/chrisF943/weather-pipeline";
 const HOUR = 3_600_000;
@@ -136,7 +136,7 @@ function Dashboard({ data }: { data: Payload }) {
       <div className="grid grid-main">
         <Panel
           title="Forecast vs actual"
-          note="Model forecast for the next 24 hours against measured temperature."
+          note="Each forecast is made from measured readings only and plotted at the hour it targets."
           action={
             preds.length > 0 && (
               <select className="select" value={forecastCity} onChange={(e) => setForecastCity(e.target.value)}
@@ -148,9 +148,13 @@ function Dashboard({ data }: { data: Payload }) {
         >
           {preds.length === 0
             ? <Warmup eta={trainingEta} what="Forecasts appear here once the model has trained." />
-            : <ForecastChart color={CITY_COLOR[forecastCity]} rows={forecastRows(obs, preds, forecastCity, now)} />}
+            : <>
+                <ForecastLegend color={CITY_COLOR[forecastCity]} />
+                <ForecastChart color={CITY_COLOR[forecastCity]} now={now}
+                  rows={forecastRows(obs, preds, forecastCity, now)} />
+              </>}
         </Panel>
-        <AccuracyPanel errors={errors} eta={trainingEta} />
+        <AccuracyPanel errors={errors} eta={trainingEta} trained={preds.length > 0} />
       </div>
 
       <div className="grid grid-three">
@@ -184,7 +188,7 @@ function historyNote(hours: number) {
 }
 
 function forecastRows(obs: Payload["observations"], preds: Payload["predictions"], city: string, now: number) {
-  const rows = new Map<number, { t: number; actual?: number; forecast?: number }>();
+  const rows = new Map<number, ForecastRow>();
   const from = now - 48 * HOUR;
   for (const o of obs) {
     if (o.city !== city) continue;
@@ -194,7 +198,8 @@ function forecastRows(obs: Payload["observations"], preds: Payload["predictions"
   for (const p of preds) {
     if (p.city !== city) continue;
     const t = hourOf(p.predicted_for_timestamp);
-    if (t >= from) rows.set(t, { ...rows.get(t), t, forecast: p.predicted_temperature });
+    const key = p.lead_hours === 6 ? "f6" : "f24";
+    if (t >= from) rows.set(t, { ...rows.get(t), t, [key]: p.predicted_temperature });
   }
   return [...rows.values()].sort((a, b) => a.t - b.t);
 }
@@ -273,29 +278,60 @@ function CoveragePanel({ cov }: { cov: ReturnType<typeof coverage> }) {
   );
 }
 
-function AccuracyPanel({ errors, eta }: { errors: ReturnType<typeof predictionErrors>; eta: number | null }) {
-  const overall = mae(errors);
-  const byCity = CITIES.map((c) => ({ c, v: mae(errors.filter((e) => e.city === c)) }));
+function AccuracyPanel({ errors, eta, trained }: {
+  errors: ReturnType<typeof predictionErrors>;
+  eta: number | null;
+  trained: boolean;
+}) {
+  const rows = accuracyByLead(errors);
   return (
-    <Panel title="Model accuracy" note="Mean absolute error of forecasts against measured temperature.">
-      {overall == null ? (
+    <Panel title="Model accuracy" note="Average forecast error against what was measured.">
+      {!trained ? (
         <Warmup eta={eta} what="Accuracy is scored once forecast hours have been measured." />
+      ) : errors.length === 0 ? (
+        <div className="empty">
+          <p className="empty-title">Waiting for the first target hours</p>
+          <p>Forecasts are scored once the hour they target has been measured: 6 hours after the first run for the 6h model, 24 hours for the 24h model.</p>
+        </div>
       ) : (
         <>
-          <div className="big num">±{overall.toFixed(2)}°C</div>
-          <div className="muted">average error over {errors.length} scored forecasts</div>
-          <ul className="acc-list">
-            {byCity.map(({ c, v }) => (
-              <li key={c}>
-                <span className="swatch" style={{ background: CITY_COLOR[c] }} aria-hidden />
-                <span>{c}</span>
-                <span className="num">{v == null ? "—" : `±${v.toFixed(2)}°`}</span>
-              </li>
-            ))}
-          </ul>
+          <table className="acc-table">
+            <thead>
+              <tr><th scope="col">Ahead</th><th scope="col">Model</th><th scope="col">No change</th><th scope="col">Scored</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const wins = r.model != null && r.baseline != null && r.model < r.baseline;
+                return (
+                  <tr key={r.lead}>
+                    <th scope="row">{r.lead}h</th>
+                    <td className={`num ${r.model == null ? "" : wins ? "good" : "warn"}`}>
+                      {r.model == null ? "—" : `±${r.model.toFixed(2)}°`}
+                    </td>
+                    <td className="num">{r.baseline == null ? "—" : `±${r.baseline.toFixed(2)}°`}</td>
+                    <td className="num muted">{r.n}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="muted">
+            "No change" assumes the temperature stays what it was when the forecast was made.
+            The model earns its place only where its error is lower.
+          </p>
         </>
       )}
     </Panel>
+  );
+}
+
+function ForecastLegend({ color }: { color: string }) {
+  return (
+    <ul className="legend">
+      <li><span className="line-key" style={{ borderTop: `2.5px solid ${color}` }} aria-hidden />Measured</li>
+      <li><span className="line-key" style={{ borderTop: "1.5px dashed #0f172a" }} aria-hidden />6h forecast</li>
+      <li><span className="line-key" style={{ borderTop: "2px dotted #94a3b8" }} aria-hidden />24h forecast</li>
+    </ul>
   );
 }
 
@@ -318,7 +354,7 @@ function HowItWorks() {
     ["Clean", "Units, UTC timestamps, deduplication and out-of-range flags."],
     ["Store", "Upserted into Neon Postgres, so reruns never duplicate a reading."],
     ["Train", "Two gradient-boosted models forecast 6 and 24 hours ahead from lag and calendar features."],
-    ["Predict", "Next-24h forecasts are written back and scored here against what actually happened."],
+    ["Predict", "From the latest measured hour, forecast 6 and 24 hours ahead, then score each forecast here against what was measured."],
   ];
   return (
     <Panel title="How it works">

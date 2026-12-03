@@ -11,7 +11,7 @@ A small, production-shaped Python pipeline that runs unattended every hour:
 2. Standardizes, cleans, and anomaly-flags the records
 3. Upserts them into **Neon Postgres** (local SQLite fallback for dev and tests)
 4. Trains two `GradientBoostingRegressor` forecasting models (6h and 24h horizons)
-5. Regenerates next-24h predictions every run and upserts them back to the DB
+5. Forecasts each city 6h and 24h ahead from its latest measured hour, scored against a "no change" baseline
 6. Runs hourly on **GitHub Actions**; a **Netlify** dashboard reads the results live
 
 ## Deployment
@@ -90,7 +90,7 @@ weather-pipeline/
 ├── modeling/
 │   ├── features.py          # lag/rolling/calendar features + targets
 │   ├── train.py             # GBR training + serialization
-│   └── predict.py           # next-24h prediction
+│   └── predict.py           # 6h / 24h forecasts from measured data
 ├── dashboard/               # Netlify dashboard (React + Vite + TS)
 │   ├── netlify/functions/data.mts   # /api/data, read-only Neon query
 │   └── src/                 # App, charts, data shaping
@@ -183,7 +183,7 @@ Tests are designed to run without any network or real database:
 * `test_upsert.py` and `test_train.py` use a SQLite in-memory database.
 * `test_standardize.py` and `test_features.py` are pure-Python.
 
-There are 28 tests covering standardization, feature engineering, training,
+There are 32 tests covering standardization, feature engineering, training,
 upsert behavior, and the OpenWeather client.
 
 ## ML model rationale

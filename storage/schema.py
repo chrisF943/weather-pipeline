@@ -71,13 +71,15 @@ class WeatherObservation(Base):
 class WeatherPrediction(Base):
     """A model-generated weather prediction for a future timestamp.
 
-    Natural key: `(city, predicted_for_timestamp)`.
+    Natural key: `(city, predicted_for_timestamp, lead_hours)`, so the 6h and
+    24h forecasts for the same hour are both kept and scored separately.
     """
 
     __tablename__ = "weather_predictions"
     __table_args__ = (
         UniqueConstraint(
-            "city", "predicted_for_timestamp", name="uq_predictions_city_ts"
+            "city", "predicted_for_timestamp", "lead_hours",
+            name="uq_predictions_city_ts_lead",
         ),
     )
 
@@ -87,6 +89,9 @@ class WeatherPrediction(Base):
         DateTime(timezone=True), nullable=False, index=True
     )
     predicted_temperature: Mapped[float] = mapped_column(Float, nullable=False)
+    # Hours between the observation the forecast was made from and its target.
+    # NULL only on rows written before forecasts were horizon-correct.
+    lead_hours: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     model_version: Mapped[str] = mapped_column(String(64), nullable=False)
     generated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

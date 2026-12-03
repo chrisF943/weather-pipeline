@@ -5,7 +5,7 @@ Builds lag/rolling feature sets, trains two GradientBoostingRegressor models
 """
 
 from modeling.features import build_feature_frame, build_targets
-from modeling.predict import predict_next_24h
+from modeling.predict import make_forecasts
 from modeling.train import (
     GBR_DEFAULTS,
     ModelArtifacts,
@@ -17,7 +17,7 @@ from modeling.train import (
 __all__ = [
     "build_feature_frame",
     "build_targets",
-    "predict_next_24h",
+    "make_forecasts",
     "train_models",
     "load_latest_model",
     "is_model_fresh",

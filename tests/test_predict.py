@@ -1,58 +1,82 @@
+"""Forecasts come from measured observations only, at the models' own horizons."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import numpy as np
 import pandas as pd
+import responses
 
-from modeling.predict import _build_future_dataframe, _make_hourly_grid
-
-
-def test_live_observation_already_in_db_does_not_break_hourly_grid():
-    row = {
-        "city": "Tokyo",
-        "timestamp": "2026-12-01T19:01:30+00:00",
-        "temperature_c": 10.0,
-        "humidity_pct": 50.0,
-        "pressure_hpa": 1010.0,
-        "weather_condition": "Clear",
-    }
-    hist = pd.DataFrame([{**row, "timestamp": "2026-12-01T18:01:30+00:00"}, row])
-    live = [row, {**row, "timestamp": "2026-12-01T21:00:00+00:00", "temperature_c": 12.0}]
-
-    combined = _build_future_dataframe(hist, live)
-
-    assert not combined.duplicated(subset=["city", "timestamp"]).any()
-    assert len(_make_hourly_grid(combined, hours=24)) == 24
+from modeling.predict import make_forecasts
+from modeling.train import train_models
+from storage.db import init_db
+from storage.upsert import count_predictions, upsert_observations
 
 
-def test_hourly_grid_lines_up_with_feature_rows():
-    from modeling.features import build_feature_frame
+def _hourly_series(end: pd.Timestamp, hours: int = 240) -> pd.DataFrame:
+    rng = np.random.default_rng(seed=7)
+    rows = []
+    for i in range(hours):
+        ts = end - pd.Timedelta(hours=hours - 1 - i)
+        temp = 15.0 + 5.0 * np.sin(2 * np.pi * ts.hour / 24.0) + rng.normal(0, 0.3)
+        rows.append(
+            {
+                "city": "Tokyo",
+                # Real readings land a few minutes past the hour.
+                "timestamp": ts + pd.Timedelta(minutes=4),
+                "temperature_c": float(temp),
+                "feels_like_c": float(temp - 0.5),
+                "humidity_pct": 60.0 + rng.normal(0, 0.5),
+                "pressure_hpa": 1012.0 + rng.normal(0, 0.5),
+                "wind_speed_mps": 3.0,
+                "wind_direction_deg": 180.0,
+                "weather_condition": "clear",
+                "cloudiness_pct": 50.0,
+                "visibility_m": 10000.0,
+                "anomaly_flag": False,
+                "anomaly_reason": None,
+            }
+        )
+    return pd.DataFrame(rows)
 
-    now = pd.Timestamp("2026-12-01T19:01:30Z")
-    hist = pd.DataFrame(
-        {
-            "city": "Tokyo",
-            "timestamp": pd.date_range(now - pd.Timedelta(hours=48), now, freq="h"),
-            "temperature_c": 10.0,
-            "humidity_pct": 50.0,
-            "pressure_hpa": 1010.0,
-            "weather_condition": "Clear",
-        }
-    )
-    # /forecast: 3-hour slots running ~5 days out.
-    forecast = [
-        {
-            "city": "Tokyo",
-            "timestamp": (now.floor("3h") + pd.Timedelta(hours=3 * i)).isoformat(),
-            "temperature_c": 11.0,
-            "humidity_pct": 55.0,
-            "pressure_hpa": 1012.0,
-            "weather_condition": "Clouds",
-        }
-        for i in range(1, 41)
-    ]
-    combined = _build_future_dataframe(hist, forecast)
-    start = now.floor("h") + pd.Timedelta(hours=1)
 
-    grid = _make_hourly_grid(combined, hours=24, start=start)
-    feats = build_feature_frame(combined)
+def _seed_and_train(url, artifacts, end):
+    init_db(url)
+    upsert_observations(_hourly_series(end))
+    train_models(artifacts_dir=str(artifacts), force=True)
 
-    assert grid["timestamp"].min() == start
-    assert grid["timestamp"].max() == start + pd.Timedelta(hours=23)
-    assert feats["timestamp"].isin(grid["timestamp"]).sum() == 24
+
+def test_forecasts_from_latest_observation_at_model_horizons(sqlite_memory_url, temp_artifacts_dir):
+    latest_hour = pd.Timestamp.now(tz="UTC").floor("h")
+    _seed_and_train(sqlite_memory_url, temp_artifacts_dir, latest_hour)
+
+    # No HTTP mocks registered: any call to OpenWeather fails the test.
+    with responses.RequestsMock():
+        out = make_forecasts(artifacts_dir=str(temp_artifacts_dir))
+
+    assert sorted(out["lead_hours"]) == [6, 24]
+    for _, row in out.iterrows():
+        assert row["predicted_for_timestamp"] == latest_hour + timedelta(hours=int(row["lead_hours"]))
+        assert np.isfinite(row["predicted_temperature"])
+    assert count_predictions() == 2
+
+
+def test_forecasts_from_consecutive_runs_are_kept(sqlite_memory_url, temp_artifacts_dir):
+    latest_hour = pd.Timestamp.now(tz="UTC").floor("h")
+    _seed_and_train(sqlite_memory_url, temp_artifacts_dir, latest_hour - pd.Timedelta(hours=1))
+    make_forecasts(artifacts_dir=str(temp_artifacts_dir))
+
+    upsert_observations(_hourly_series(latest_hour, hours=1))
+    make_forecasts(artifacts_dir=str(temp_artifacts_dir))
+
+    assert count_predictions() == 4
+
+
+def test_city_with_stale_data_is_skipped(sqlite_memory_url, temp_artifacts_dir):
+    _seed_and_train(sqlite_memory_url, temp_artifacts_dir, pd.Timestamp.now(tz="UTC").floor("h") - pd.Timedelta(days=2))
+
+    out = make_forecasts(artifacts_dir=str(temp_artifacts_dir))
+
+    assert out.empty
+    assert count_predictions() == 0

@@ -20,7 +20,7 @@ from typing import Optional
 
 from config import get_config
 from ingestion.openweather_client import OpenWeatherClient
-from modeling.predict import predict_next_24h
+from modeling.predict import make_forecasts
 from modeling.train import is_model_fresh, train_models
 from processing.standardize import clean_records
 from storage.db import init_db
@@ -112,7 +112,7 @@ def run_pipeline(
         logger.info("Skipping prediction (per CLI flag).")
     else:
         try:
-            preds = predict_next_24h()
+            preds = make_forecasts()
             logger.info("Generated %d prediction row(s).", len(preds))
         except Exception as exc:  # noqa: BLE001
             logger.error("Prediction failed: %s", exc)
